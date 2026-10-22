@@ -1,0 +1,16 @@
+[
+  {
+    "email": "kingdom",
+    "username": "Kingdom_of_Chess",
+    "password": "Welcome@2026",
+    "full_name": "Kingdom of Chess",
+    "role": "admin"
+  },
+  {
+    "email": "clara_tech",
+    "username": "Clara_Tech",
+    "password": "riteshseema",
+    "full_name": "Clara_Tech",
+    "role": "admin"
+  }
+]

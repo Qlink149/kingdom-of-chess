@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: kingdom-of-chess-api
+    runtime: python
+    plan: starter
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: MONGO_URL
+        sync: false
+      - key: DB_NAME
+        value: koc_db
+      - key: VAANII_API_KEY
+        sync: false
+      - key: VAANII_BASE_URL
+        value: https://dashboard-backend-1094602230822.asia-south1.run.app
+      - key: VAANII_CAMPAIGN_ID
+        sync: false
+      - key: VAANII_CAMPAIGN_NAME
+        value: Kingdom of Chess
+      - key: VAANII_WEBHOOK_SECRET
+        sync: false
+      - key: VAANII_WEBHOOK_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+  - type: web
+    name: kingdom-of-chess
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install --legacy-peer-deps && npm run build
+    staticPublishPath: build
+    envVars:
+      - key: CI
+        value: "false"
+      - key: DISABLE_ESLINT_PLUGIN
+        value: "true"
+      - key: REACT_APP_BACKEND_URL
+        value: https://kingdom-of-chess-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
