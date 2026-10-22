@@ -212,16 +212,26 @@ def parse_vaanii_datetime(value: Any) -> Optional[datetime]:
     return parsed
 
 
+_FINISHED_EVENTS = {
+    "call.completed",
+    "call.ended",
+    "call.analysed",
+    "call.analyzed",
+}
+_FAILED_EVENTS = {"call.failed", "call.no_answer"}
+
+
 def lifecycle_status(call: Dict[str, Any]) -> str:
-    status = str(call.get("status") or "").strip().lower()
+    event = str(call.get("event") or "").strip().lower()
+    status = str(call.get("status") or "").strip().lower().replace("_", "-")
     outcome = str(call.get("outcome") or "").strip().lower()
-    if outcome == "no_answer":
+    if outcome == "no_answer" or event == "call.no_answer":
         return "no-answer"
-    if outcome == "failed" or status == "failed":
+    if outcome == "failed" or status == "failed" or event == "call.failed":
         return "failed"
-    if status == "completed" or outcome == "answered":
+    if event in _FINISHED_EVENTS or status == "completed" or outcome == "answered":
         return "completed"
-    if status in {"in_progress", "in-progress"}:
+    if status in {"in-progress"} or event in {"call.started", "call.ringing", "call.answered"}:
         return "in-progress"
     if status in {"pending", "ready", "queued"}:
         return "queued"
@@ -241,8 +251,16 @@ _CALL_OUTCOME_LABELS = {
 }
 
 
-def disposition_from_call(call: Dict[str, Any]) -> str:
+def _insights(call: Dict[str, Any]) -> Dict[str, Any]:
     insights = call.get("ai_insights") if isinstance(call.get("ai_insights"), dict) else {}
+    if insights:
+        return insights
+    analysis = call.get("ai_analysis") if isinstance(call.get("ai_analysis"), dict) else {}
+    return analysis
+
+
+def disposition_from_call(call: Dict[str, Any]) -> str:
+    insights = _insights(call)
     custom = insights.get("custom_extraction_fields") if isinstance(insights.get("custom_extraction_fields"), dict) else {}
     demo = str(custom.get("demo_class") or "").strip()
     if demo and demo.lower() not in {"none", "null"}:
@@ -278,11 +296,11 @@ def disposition_from_call(call: Dict[str, Any]) -> str:
 
 def call_to_internal(call: Dict[str, Any], *, local_lead_id: str = "") -> Dict[str, Any]:
     """Map a Vaanii Call Object onto the dashboard call_history shape."""
-    raw = _unwrap_call(call)
+    raw = coerce_vaanii_call(call)
     call_id = str(raw.get("id") or raw.get("call_id") or "").strip()
-    phone = str(raw.get("lead_number") or raw.get("phone_e164") or "").strip()
+    phone = str(raw.get("lead_number") or raw.get("phone_e164") or raw.get("phone_number") or "").strip()
     digits = "".join(c for c in phone if c.isdigit())[-10:]
-    insights = raw.get("ai_insights") if isinstance(raw.get("ai_insights"), dict) else {}
+    insights = _insights(raw)
     summary = str(raw.get("summary") or (insights or {}).get("summary") or "").strip()
     transcript = raw.get("transcript") or ""
     if transcript is None:
@@ -344,9 +362,69 @@ def call_to_internal(call: Dict[str, Any], *, local_lead_id: str = "") -> Dict[s
     return doc
 
 
+def coerce_vaanii_call(payload: Any) -> Dict[str, Any]:
+    """Turn a Call Object or a Vaanii event envelope into one call dict.
+
+    Event payloads use call_id, phone_number, recording_url, and ai_analysis.
+    Finished events often still say status=in_progress; the event name is the
+    lifecycle.
+    """
+    if not isinstance(payload, dict):
+        return {}
+    event = str(payload.get("event") or "").strip().lower()
+    call = _unwrap_call(payload)
+    if call is not payload and not event:
+        return call
+    shaped = dict(call or payload)
+    if event:
+        shaped["event"] = event
+    if not shaped.get("id"):
+        shaped["id"] = str(shaped.get("call_id") or "").strip()
+    if not shaped.get("lead_number"):
+        shaped["lead_number"] = str(shaped.get("phone_number") or shaped.get("phone_e164") or "").strip()
+    if not shaped.get("audio_url") and shaped.get("recording_url"):
+        shaped["audio_url"] = shaped.get("recording_url")
+    if not isinstance(shaped.get("ai_insights"), dict) and isinstance(shaped.get("ai_analysis"), dict):
+        shaped["ai_insights"] = shaped["ai_analysis"]
+    return shaped
+
+
+def merge_vaanii_event(event: Dict[str, Any], fetched: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Keep event-only fields when a fetched Call Object is still behind the webhook."""
+    base = coerce_vaanii_call(fetched) if isinstance(fetched, dict) else {}
+    incoming = coerce_vaanii_call(event)
+    if not base:
+        return incoming
+    merged = dict(base)
+    event_name = str(incoming.get("event") or "").strip().lower()
+    if event_name:
+        merged["event"] = event_name
+    for key in (
+        "id",
+        "lead_id",
+        "campaign_id",
+        "lead_name",
+        "lead_number",
+        "phone_number",
+        "transcript",
+        "audio_url",
+        "recording_url",
+        "duration_seconds",
+        "ai_insights",
+        "ai_analysis",
+        "summary",
+    ):
+        if incoming.get(key) and not merged.get(key):
+            merged[key] = incoming[key]
+    if event_name in _FINISHED_EVENTS | _FAILED_EVENTS:
+        merged["event"] = event_name
+        merged["status"] = lifecycle_status(merged)
+    return merged
+
+
 def normalize_vaanii_payload(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Map a Vaanii post-call webhook (a Call Object, or a wrapper) onto the ingest schema."""
-    call = _unwrap_call(raw)
+    call = coerce_vaanii_call(raw)
     internal = call_to_internal(call)
     extracted = internal.get("extracted_data")
     return {

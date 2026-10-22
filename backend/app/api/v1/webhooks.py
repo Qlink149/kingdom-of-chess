@@ -375,18 +375,24 @@ async def _process_calling_webhook(data: Dict[str, Any], db, request: Request):
     set_fields: Dict[str, Any] = {
         "id":               call_sid,
         "call_sid":         call_sid,
-        "lead_id":          internal_lead_id,
         "campaign_id":      campaign_id,
-        "phone":            raw_phone,
-        "mobile_digits":    mobile_digits,
-        "customer_name":    customer_name,
         "campaign":         campaign_name,
-        "to_number":        to_number,
-        "from_number":      from_number,
         "provider":         provider,
         "provider_call_id": provider_call_id,
         "updated_at":       utc_now(),
     }
+    if internal_lead_id:
+        set_fields["lead_id"] = internal_lead_id
+    if raw_phone:
+        set_fields["phone"] = raw_phone
+    if mobile_digits:
+        set_fields["mobile_digits"] = mobile_digits
+    if customer_name:
+        set_fields["customer_name"] = customer_name
+    if to_number:
+        set_fields["to_number"] = to_number
+    if from_number:
+        set_fields["from_number"] = from_number
     if agent_id:
         set_fields["agent_id"] = agent_id
     if webhook_futwork_id:
@@ -790,7 +796,7 @@ async def vaanii_webhook(
     The body is a Call Object (or ``{"call": {...}}``). When the recording or
     transcript is still empty, the handler fetches ``GET /api/v1/calls/{id}``.
     """
-    from ...services.vaanii import get_call, normalize_vaanii_payload
+    from ...services.vaanii import get_call, merge_vaanii_event, normalize_vaanii_payload
 
     received_key = (x_api_key or x_webhook_secret or "").strip()
     if authorization and authorization.lower().startswith(("bearer ", "apikey ")):
@@ -819,20 +825,27 @@ async def vaanii_webhook(
         json.dumps(data, default=str),
     )
 
+    event_name = str(data.get("event") or "").strip().lower()
+    if event_name == "webhook.verify":
+        return {"status": "ok"}
+
     call_id = ""
     inner = data.get("call") if isinstance(data.get("call"), dict) else data
     if isinstance(inner, dict):
         call_id = str(inner.get("id") or inner.get("call_id") or data.get("call_id") or "").strip()
     recording = str((inner or {}).get("audio_url") or (inner or {}).get("recording_url") or "").strip()
     transcript = (inner or {}).get("transcript") or ""
-    if settings.vaanii_enabled and call_id and (not recording or not transcript):
+    needs_detail = not recording or not str(transcript or "").strip() or event_name in {
+        "call.completed",
+        "call.ended",
+    }
+    if settings.vaanii_enabled and call_id and needs_detail:
         try:
             import httpx
 
             async with httpx.AsyncClient(timeout=30.0) as client:
                 fetched = await get_call(client, call_id)
-            if isinstance(fetched, dict):
-                data = fetched
+            data = merge_vaanii_event(data, fetched if isinstance(fetched, dict) else None)
         except Exception:
             logger.exception("Vaanii webhook could not refresh call %s", call_id)
 
