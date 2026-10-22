@@ -1,0 +1,25 @@
+name: Deploy API to Render
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: render-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy kingdom-of-chess-api
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          test -n "$RENDER_API_KEY"
+          curl -fsS -X POST \
+            "https://api.render.com/v1/services/srv-dbctd88m7kps73csmhrg/deploys" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache":"do_not_clear"}'
