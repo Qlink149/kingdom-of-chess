@@ -1215,11 +1215,10 @@ async def _fetch_filtered_calls(
             pipeline.append({"$match": ch_query})
         pipeline.extend(
             [
-                {"$addFields": {"_match_quality": attendance_match_quality_expr()}},
-                {"$sort": {"_match_quality": -1, "duration": -1, "created_at": -1}},
+                {"$sort": {"created_at": -1}},
                 {"$skip": skip_n},
                 {"$limit": limit_n},
-                {"$project": {"_id": 0, "_match_quality": 0}},
+                {"$project": {"_id": 0}},
             ]
         )
         ch_docs = await db.call_history.aggregate(pipeline).to_list(length=limit_n)

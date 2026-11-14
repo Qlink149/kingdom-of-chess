@@ -722,6 +722,12 @@ const AICallingPage = () => {
                         selected={dateRange}
                         onSelect={setDateRange}
                         className="bg-[#1A1A1A] text-white"
+                        classNames={{
+                          day_today:
+                            "ring-1 ring-[#E8771A] text-white bg-transparent",
+                          day_selected:
+                            "bg-[#E8771A] text-black hover:bg-[#E8771A] hover:text-black focus:bg-[#E8771A] focus:text-black",
+                        }}
                       />
                     </PopoverContent>
                   </Popover>
