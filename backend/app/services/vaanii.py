@@ -943,23 +943,26 @@ async def register_webhook(webhook_url: str) -> None:
     url = (webhook_url or "").strip()
     if not url or not settings.vaanii_enabled:
         return
+    campaign_ids = [row["id"] for row in configured_campaigns()]
+    if settings.class_reminders_enabled:
+        campaign_ids.append(settings.VAANII_REMINDER_CAMPAIGN_ID)
     async with httpx.AsyncClient(timeout=20.0) as client:
-        for row in configured_campaigns():
+        for campaign_id in campaign_ids:
             response = await _request(
                 client,
                 "PATCH",
-                f"/api/v1/campaigns/{row['id']}/webhook",
+                f"/api/v1/campaigns/{campaign_id}/webhook",
                 json_body={"webhook_url": url},
             )
             if response.status_code >= 400:
                 logger.warning(
                     "Could not set Vaanii webhook | campaign=%s | status=%s | body=%s",
-                    row["id"],
+                    campaign_id,
                     response.status_code,
                     response.text[:300],
                 )
             else:
-                logger.info("Vaanii webhook set | campaign=%s | url=%s", row["id"], url)
+                logger.info("Vaanii webhook set | campaign=%s | url=%s", campaign_id, url)
 
 
 async def open_call_audio(call_id: str) -> Tuple[str, Any]:

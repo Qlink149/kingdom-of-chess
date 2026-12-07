@@ -8,6 +8,7 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const CampaignsPage = lazy(() => import("./pages/CampaignsPage"));
 const AICallingPage = lazy(() => import("./pages/AICallingPage"));
+const ClassRemindersPage = lazy(() => import("./pages/ClassRemindersPage"));
 const MyDashboardPage = lazy(() => import("./pages/MyDashboardPage"));
 const DashboardLayout = lazy(() => import("./components/layout/DashboardLayout"));
 
@@ -110,6 +111,14 @@ function AppRoutes() {
           element={
             <PageSuspense>
               <AICallingPage />
+            </PageSuspense>
+          }
+        />
+        <Route
+          path="reminders"
+          element={
+            <PageSuspense>
+              <ClassRemindersPage />
             </PageSuspense>
           }
         />

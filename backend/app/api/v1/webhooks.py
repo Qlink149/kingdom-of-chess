@@ -1,10 +1,14 @@
+import hmac
 import json
 import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from ...core.config import settings
+from ...services import class_reminders
 from ...core.database import get_db
 from ...utils.campaign_stats import (
     compute_inc_delta,
@@ -849,8 +853,57 @@ async def vaanii_webhook(
         except Exception:
             logger.exception("Vaanii webhook could not refresh call %s", call_id)
 
+    if await class_reminders.is_reminder_call(db, data):
+        row = await class_reminders.record_call(db, data)
+        return {"status": "ok", "class_reminder_id": (row or {}).get("id", "")}
+
     normalized = normalize_vaanii_payload(data if isinstance(data, dict) else {})
     return await _process_calling_webhook(normalized, db, request)
+
+
+class AbsentStudent(BaseModel):
+    first_name: str = ""
+    last_name: str = ""
+    phone: str = ""
+    class_time: str = ""
+
+
+class ClassAbsenteesEvent(BaseModel):
+    event_id: str = Field(min_length=1, max_length=200)
+    students: List[AbsentStudent] = Field(min_length=1, max_length=500)
+
+
+@router.post("/class-absentees")
+async def class_absentees_webhook(
+    event: ClassAbsenteesEvent,
+    authorization: str = Header(None),
+    x_webhook_secret: str = Header(None),
+    db=Depends(get_db),
+):
+    """KOC posts the students who have not joined class. Each gets a reminder call.
+
+    Send the shared secret in ``X-Webhook-Secret`` (or ``Authorization: Bearer``).
+    Replies 202 once the batch is stored; calls are placed in the background.
+    Re-sending the same ``event_id`` is a no-op.
+    """
+    expected = settings.KOC_REMINDER_WEBHOOK_SECRET
+    if not expected:
+        raise HTTPException(status_code=503, detail="Class reminder webhook is not configured")
+    received = (x_webhook_secret or "").strip()
+    if not received and authorization and authorization.lower().startswith("bearer "):
+        received = authorization.split(" ", 1)[1].strip()
+    if not hmac.compare_digest(received.encode(), expected.encode()):
+        logger.warning("Unauthorized class absentees webhook")
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not settings.class_reminders_enabled:
+        raise HTTPException(status_code=503, detail="Reminder calling is not configured")
+
+    result = await class_reminders.accept_event(
+        db,
+        event.event_id.strip(),
+        [s.model_dump() for s in event.students],
+    )
+    return JSONResponse(status_code=200 if result["status"] == "duplicate" else 202, content=result)
 
 
 @router.post("/bolna")

@@ -47,6 +47,11 @@ class Settings:
     VAANII_SYNC_MAX_PAGES: int = int(os.environ.get("VAANII_SYNC_MAX_PAGES", "5") or "5")
     VAANII_SYNC_DETAIL_LIMIT: int = int(os.environ.get("VAANII_SYNC_DETAIL_LIMIT", "40") or "40")
 
+    # Class reminders: KOC posts absent students, the reminder campaign calls them.
+    # The campaign must have auto-calling on; Vaanii places and retries the calls.
+    VAANII_REMINDER_CAMPAIGN_ID: str = os.environ.get("VAANII_REMINDER_CAMPAIGN_ID", "").strip()
+    KOC_REMINDER_WEBHOOK_SECRET: str = os.environ.get("KOC_REMINDER_WEBHOOK_SECRET", "").strip()
+
     # Legacy Bolna Voice AI. Used only when Vaanii is not configured.
     BOLNA_API_KEY: str = os.environ.get("BOLNA_API_KEY", "").strip()
     BOLNA_AGENT_ID: str = os.environ.get("BOLNA_AGENT_ID", "").strip()
@@ -116,6 +121,11 @@ class Settings:
     @property
     def vaanii_enabled(self) -> bool:
         return bool(self.VAANII_API_KEY and self.VAANII_CAMPAIGN_ID)
+
+    @property
+    def class_reminders_enabled(self) -> bool:
+        campaign = self.VAANII_REMINDER_CAMPAIGN_ID
+        return bool(self.VAANII_API_KEY and campaign and campaign != self.VAANII_CAMPAIGN_ID)
 
     @property
     def bolna_enabled(self) -> bool:

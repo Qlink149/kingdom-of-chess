@@ -27,6 +27,10 @@ services:
         sync: false
       - key: VAANII_WEBHOOK_URL
         sync: false
+      - key: VAANII_REMINDER_CAMPAIGN_ID
+        sync: false
+      - key: KOC_REMINDER_WEBHOOK_SECRET
+        sync: false
       - key: SECRET_KEY
         generateValue: true
   - type: web

@@ -151,6 +151,14 @@ export const tasksAPI = {
   update: (taskId, data) => api.put(`/tasks/${taskId}`, data),
 };
 
+export const classRemindersAPI = {
+  getStatus: () => api.get("/class-reminders/status"),
+  getEvents: (params) => api.get("/class-reminders/events", { params }),
+  getCalls: (params) => api.get("/class-reminders/calls", { params }),
+  getCall: (id) => api.get(`/class-reminders/calls/${id}`),
+  sync: () => api.post("/class-reminders/sync"),
+};
+
 export const remindersAPI = {
   getRules: () => api.get("/reminders/rules"),
   updateRule: (ruleId, data) => api.put(`/reminders/rules/${ruleId}`, data),

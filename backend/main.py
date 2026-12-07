@@ -32,8 +32,10 @@ from app.api.v1 import (
     notifications,
     tasks,
     virtual_customer,
+    class_reminders,
 )
 from app.models.structured_extraction import StructuredDisposition
+from app.services import class_reminders as class_reminder_service
 from app.services.campaign_service import CampaignService
 from app.utils.futwork_disposition_stats import (
     attendance_match_quality_expr,
@@ -123,6 +125,11 @@ async def startup_db_client():
     except Exception as e:
         # Non-fatal: indexes/seed may fail (e.g. Atlas write quota). Reads still work.
         logger.warning("Database initialization skipped (non-fatal): %s", e)
+    try:
+        await class_reminder_service.ensure_indexes(db_instance.db)
+        await class_reminder_service.recover_pending(db_instance.db)
+    except Exception:
+        logger.exception("Class reminder startup step failed")
     logger.info("Backend started — Kingdom of Chess Sales Intelligence API")
 
 
@@ -213,6 +220,12 @@ app.include_router(
     agents.router, prefix="/api/agents", tags=["Agents"], dependencies=_auth_dep
 )
 app.include_router(tasks.router, prefix="/api", tags=["Tasks"], dependencies=_auth_dep)
+app.include_router(
+    class_reminders.router,
+    prefix="/api/class-reminders",
+    tags=["Class Reminders"],
+    dependencies=_auth_dep,
+)
 
 
 def _and_queries(*parts: Optional[Dict[str, Any]]) -> Dict[str, Any]:

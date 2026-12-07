@@ -12,6 +12,7 @@ import {
   X,
   ChevronRight,
   Phone,
+  BellRing,
   UserCircle,
   Lock,
 } from "lucide-react";
@@ -26,6 +27,7 @@ const DashboardLayout = () => {
     ...(isAdmin ? [{ path: "/dashboard", icon: LayoutDashboard, label: "Dashboard" }] : []),
     ...(isAdmin ? [] : [{ path: "/my-dashboard", icon: UserCircle, label: "My Dashboard" }]),
     { path: "/ai-calling", icon: Phone, label: "AI Calling" },
+    { path: "/reminders", icon: BellRing, label: "Reminders" },
     ...(isAdmin ? [{ path: "/campaigns", icon: Megaphone, label: "Campaigns" }] : []),
   ];
 
