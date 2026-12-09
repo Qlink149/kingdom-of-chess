@@ -274,7 +274,8 @@ def _lead_payload(row: Dict[str, Any], campaign_id: str) -> Dict[str, Any]:
 
 def _custom_fields(row: Dict[str, Any]) -> Dict[str, Any]:
     fields = {
-        "student_name": row.get("student_name") or row["first_name"],
+        # The reminder agent's script reads {{Student_Name}}; Vaanii variables are case-sensitive.
+        "Student_Name": row.get("student_name") or row["first_name"],
         "class_time": row.get("class_time_label") or "",
         "koc_reminder_id": row["id"],
         "koc_event_id": row["event_id"],
